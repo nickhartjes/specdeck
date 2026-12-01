@@ -148,7 +148,8 @@ export const tauriBridge: Bridge = {
   takeStartCommand: () => invoke<MenuCommand | null>('take_start_command'),
   setSessionTitle: (name) => invoke('set_session_title', { name }),
   readJoinLink: (link) => invoke<JoinLink>('read_join_link', { link }),
-  copyText: (text) => navigator.clipboard.writeText(text),
+  // Through the app: WebKit lets a page write the clipboard only while it handles a click or key.
+  copyText: (text) => invoke('copy_text', { text }),
   startScreenShown: () => invoke('start_screen_shown'),
   reportTerminal: (snapshot) => invoke('diagnostics_report_terminal', { snapshot }),
   diagnosticsStatus: () => invoke<DiagnosticsStatus>('diagnostics_status'),

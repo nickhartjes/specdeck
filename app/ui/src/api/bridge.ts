@@ -172,6 +172,7 @@ export interface Bridge {
   setSessionTitle(name: string | null): Promise<void>;
   /** Reads a link pasted into the start screen. */
   readJoinLink(link: string): Promise<JoinLink>;
+  /** Puts `text` on the system clipboard, also outside a click or key press. */
   copyText(text: string): Promise<void>;
   /** The hosted sessions that run without a window. */
   runningSessions(): Promise<RunningSession[]>;

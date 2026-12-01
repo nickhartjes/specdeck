@@ -1937,6 +1937,13 @@ fn open_link(app: &AppHandle, link: &str) {
     }
 }
 
+/// Puts `text` on the system clipboard. The webview allows that only while it handles a click or
+/// key, and the host's agent asks for it later, with OSC 52, as Claude Code does.
+#[tauri::command]
+fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    app.clipboard().write_text(text).map_err(|e| e.to_string())
+}
+
 /// The start screen is usable. With `SPECDECK_MEASURE_START` set, says so on standard output, for
 /// `scripts/measure-footprint` (task 2.2 of release-and-verification).
 #[tauri::command]
@@ -2823,6 +2830,7 @@ pub fn run() {
             open_running_session,
             end_running_session,
             start_screen_shown,
+            copy_text,
         ])
         .build(tauri::generate_context!())
         .expect("error while building SpecDeck");

@@ -86,3 +86,4 @@ running_sessions
 open_running_session
 end_running_session
 start_screen_shown
+copy_text
