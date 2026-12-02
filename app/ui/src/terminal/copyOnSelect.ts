@@ -9,7 +9,7 @@ type Selection = Pick<Terminal, 'hasSelection' | 'getSelection'>;
  */
 export function copyOnSelect(term: Selection, element: HTMLElement): () => void {
   const copySelection = () => {
-    if (term.hasSelection()) void navigator.clipboard?.writeText(term.getSelection());
+    if (term.hasSelection()) navigator.clipboard?.writeText(term.getSelection()).catch(() => {});
   };
   const watchRelease = () => document.addEventListener('mouseup', copySelection, { once: true });
   element.addEventListener('mousedown', watchRelease);
