@@ -10,6 +10,8 @@ import type { TerminalStep } from './stream';
 import { clampViewerFont, viewerFontSize } from './fontScale';
 import { isNewlineKey } from './keys';
 import { remeasureOnSymbolFont } from './symbolFont';
+import { copyOnSelect } from './copyOnSelect';
+import { clipboardText } from './osc52';
 import { isMac } from '../menu/menu';
 import { onAppearanceChange } from '../appearance';
 
@@ -49,6 +51,8 @@ interface Props {
    */
   screenReader?: boolean;
   onData?: (data: string) => void;
+  /** The host's agent asked to copy `text`, with OSC 52, as Claude Code does when you select text in it. */
+  onCopy?: (text: string) => void;
   onResize?: (cols: number, rows: number) => void;
   /**
    * The host's terminal keeps its size while true: while another tab is shown, or a divider is
@@ -141,6 +145,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
     term.open(element);
     terminal.current = term;
     const stopRemeasuring = remeasureOnSymbolFont(document.fonts, term.options);
+    const stopCopyingOnSelect = copyOnSelect(term, element);
 
     // Keys the terminal leaves to the app: F6 moves between the window's parts (handled by the
     // workspace), and in a viewer's read-only terminal Tab moves focus on, as anywhere else.
@@ -214,6 +219,16 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
         if (props.mode === 'host') callbacks.current.onData?.(data);
       }),
     ];
+    // Only the host's own agent may set the host's clipboard; a viewer's terminal ignores OSC 52.
+    if (props.mode === 'host') {
+      disposables.push(
+        term.parser.registerOscHandler(52, (data) => {
+          const text = clipboardText(data);
+          if (text) callbacks.current.onCopy?.(text);
+          return true;
+        }),
+      );
+    }
     element.addEventListener('wheel', () => requestAnimationFrame(report), { passive: true });
 
     let resizeObserver: ResizeObserver | undefined;
@@ -311,6 +326,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
     return () => {
       reporter.dispose();
       stopRemeasuring();
+      stopCopyingOnSelect();
       reportState.current = () => {};
       stopWatchingAppearance();
       resizeObserver?.disconnect();

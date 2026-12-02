@@ -243,6 +243,7 @@ export function HostScreen({ layout: stored, onLayout, screenReader = false, onE
   const onResize = useCallback((cols: number, rows: number) => void bridge.hostResize(cols, rows).catch(() => {}), [bridge]);
   const onThemeColors = useCallback((fg: string, bg: string) => void bridge.hostSetColors(fg, bg).catch(() => {}), [bridge]);
   useEffect(() => setTimelineEvents(state.timeline.length), [state.timeline.length]);
+  const onCopy = useCallback((text: string) => void bridge.copyText(text).catch(() => {}), [bridge]);
   const onTerminalState = useCallback((snapshot: TerminalSnapshot) => void bridge.reportTerminal(snapshot).catch(() => {}), [bridge]);
 
   const agentName = state.agent ? AGENT_NAMES[state.agent] : 'Agent';
@@ -486,6 +487,7 @@ export function HostScreen({ layout: stored, onLayout, screenReader = false, onE
         timelineSupported={state.timelineSupported}
         timeline={state.timeline}
         onInput={onInput}
+        onCopy={onCopy}
         onResize={onResize}
         onThemeColors={onThemeColors}
         onTerminalState={onTerminalState}

@@ -85,6 +85,8 @@ interface Props {
   timelineSupported: boolean;
   timeline: TimelineEvent[];
   onInput?: (data: string) => void;
+  /** The host's agent asked to copy text to the clipboard. */
+  onCopy?: (text: string) => void;
   onResize?: (cols: number, rows: number) => void;
   onThemeColors?: (foreground: string, background: string) => void;
   /** The terminal's state for the Connection status panel. */
@@ -622,6 +624,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(
                   mode={props.mode}
                   screenReader={props.screenReader}
                   onData={props.onInput}
+                  onCopy={props.onCopy}
                   onResize={props.onResize}
                   hold={host && (!terminalShown || !sessionShown || dragging)}
                   onThemeColors={props.onThemeColors}
