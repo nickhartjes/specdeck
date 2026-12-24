@@ -4,12 +4,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode, header};
 use futures_util::{SinkExt, StreamExt};
-use specdeck_protocol::signalling::{ClientMessage, ServerMessage};
-use specdeck_server::{Config, Service, TurnConfig, serve};
+use specdeck_protocol::signal_auth::{DescriptionKind, SignedDescription};
+use specdeck_protocol::signalling::{ClientMessage, ServerMessage, SignalPayload};
+use specdeck_server::{Config, Service, TurnConfig, metrics_router, router, serve};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
+use tower::ServiceExt;
 
 const CLAIM: &str = "claim-0123456789abcdef0123456789abcdef";
 
@@ -228,4 +232,82 @@ async fn format_is_prometheus() {
     assert_eq!(value(&text, "specdeck_session_duration_seconds_count"), Some(0.0));
     assert!(text.contains("Viewer joins, reconnects included."));
     assert!(text.ends_with('\n'));
+}
+
+// The metrics listener.
+
+#[tokio::test]
+async fn metrics_router_serves_text() {
+    let service = Arc::new(Service::new(Config::default()));
+    let request = Request::get("/metrics").body(Body::empty()).unwrap();
+    let response = metrics_router(service).oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE).unwrap(),
+        "text/plain; version=0.0.4; charset=utf-8"
+    );
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    assert!(String::from_utf8(body.to_vec()).unwrap().contains("specdeck_sessions_started_total"));
+}
+
+#[tokio::test]
+async fn main_router_has_no_metrics() {
+    let service = Arc::new(Service::new(Config::default()));
+    let request = Request::get("/metrics").body(Body::empty()).unwrap();
+    let response = router(service).oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn metrics_hold_no_identifiers() {
+    let turn = TurnConfig {
+        secret: "MARKER-SECRET".into(),
+        urls: vec!["turn:turn.example.com:3478?transport=udp".into()],
+        ttl: Duration::from_secs(600),
+    };
+    let (url, service) = start_with(Config { turn: Some(turn), ..Config::default() }).await;
+    let room = "MARKER-ROOM-0123456789abcdef";
+    let mut host = open(&url, room, Some("MARKER-CLAIM-0123456789abcdef0123456789")).await;
+    let mut viewer = Client::connect(&url).await;
+    viewer.send(ClientMessage::Join { room: room.into() }).await;
+    let ServerMessage::Joined { connection } = viewer.recv().await else { panic!() };
+    assert!(matches!(host.recv().await, ServerMessage::ViewerJoined { .. }));
+    viewer
+        .send(ClientMessage::Signal {
+            connection: connection.clone(),
+            payload: SignalPayload::Description(SignedDescription {
+                kind: DescriptionKind::Offer,
+                sdp: "v=0 MARKER-SDP".into(),
+                mac: "MARKER-MAC".into(),
+            }),
+        })
+        .await;
+    assert!(matches!(host.recv().await, ServerMessage::Signal { .. }));
+    viewer.send(ClientMessage::TurnCredentials).await;
+    let ServerMessage::TurnCredentials { username, credential, .. } = viewer.recv().await else {
+        panic!()
+    };
+    let mut wrong = Client::connect(&url).await;
+    wrong.send(ClientMessage::Join { room: "MARKER-WRONG".into() }).await;
+    assert!(matches!(wrong.recv().await, ServerMessage::Error { .. }));
+
+    let text = service.metrics();
+    assert!(text.contains("reason=\"unknown_room\""), "{text}");
+    // Named, not printed: a failing test prints no secret by itself.
+    for (name, secret) in [
+        ("the marker", "MARKER"),
+        ("the connection", connection.as_str()),
+        ("the TURN username", username.as_str()),
+        ("the TURN credential", credential.as_str()),
+        ("the address", "127.0.0.1"),
+        ("the relay's host", "turn.example.com"),
+    ] {
+        assert!(!text.contains(secret), "{name} in the metrics:\n{text}");
+    }
+    // Label values are fixed words: no addresses, no ids.
+    for line in text.lines().filter(|line| !line.starts_with('#')) {
+        if let Some(labels) = line.split_once('{').map(|(_, rest)| rest) {
+            assert!(!labels.contains(':'), "{line}");
+        }
+    }
 }

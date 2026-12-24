@@ -23,6 +23,7 @@ use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
 use axum::http::HeaderMap;
+use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
 use axum::routing::get;
 use futures_util::{SinkExt, StreamExt};
@@ -308,6 +309,19 @@ pub fn router(service: Arc<Service>) -> Router {
         .route("/health", get(|| async { "ok" }))
         .with_state(service)
         .merge(web)
+}
+
+/// The metrics listener's only route, `/metrics` (`sharing-service-metrics`). It is never part of
+/// [`router`]: the metrics are served on their own address, kept off the public network.
+pub fn metrics_router(service: Arc<Service>) -> Router {
+    Router::new()
+        .route(
+            "/metrics",
+            get(|State(service): State<Arc<Service>>| async move {
+                ([(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")], service.metrics())
+            }),
+        )
+        .with_state(service)
 }
 
 /// Serves until the listener fails.

@@ -19,6 +19,8 @@
 //! - `SPECDECK_LOG_LEVEL`: `error`, `warn`, `info` or `debug` (default `info`); when it is unset,
 //!   a `RUST_LOG` that is a plain level is used
 //! - `SPECDECK_LOG_FORMAT`: `plain` (default) or `json`, one object per line
+//! - `SPECDECK_METRICS_LISTEN`: address for Prometheus metrics at `/metrics` (default: none, no
+//!   metrics); keep it off the public network
 //!
 //! Built with the `web-viewer` feature, it also serves the web viewer at `/`.
 //!
@@ -28,7 +30,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use specdeck_server::{Config, Service, TurnConfig, log, serve_until};
+use specdeck_server::{Config, Service, TurnConfig, log, metrics_router, serve_until};
 use tokio::net::TcpListener;
 
 /// How long the service waits for its connections to close when it is asked to stop.
@@ -66,9 +68,20 @@ async fn main() -> std::io::Result<()> {
         log::no_turn();
     }
     let listener = TcpListener::bind(&address).await?;
+    // Bound before the service starts: an address that cannot be bound stops it here, rather
+    // than leaving it running without its metrics.
+    let metrics = match var("SPECDECK_METRICS_LISTEN") {
+        Some(address) => Some(TcpListener::bind(address.trim()).await?),
+        None => None,
+    };
     log::started(config.turn.is_some(), config.web.is_some());
+    let service = Arc::new(Service::new(config));
+    if let Some(listener) = metrics {
+        let router = metrics_router(service.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+    }
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-    let mut server = tokio::spawn(serve_until(listener, Arc::new(Service::new(config)), async {
+    let mut server = tokio::spawn(serve_until(listener, service, async {
         let _ = stopped.await;
     }));
     tokio::select! {
