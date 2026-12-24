@@ -34,11 +34,13 @@ use tokio::time::MissedTickBehavior;
 
 mod limits;
 pub mod log;
+mod metrics;
 mod turn;
 mod web;
 
 use limits::{RateLimiter, TokenBucket};
 use log::{Burst, Closed, Limit, Refusal, SocketError, Throttle};
+use metrics::{Gauges, Metrics, RefusedKind};
 pub use turn::TurnConfig;
 pub use web::WebViewer;
 
@@ -183,6 +185,8 @@ struct Inner {
     turn_issued: u64,
     /// The last load summary logged: connections, rooms, viewers and credentials.
     last_stats: (usize, usize, usize, u64),
+    /// Usage counted for `/metrics`.
+    metrics: Metrics,
     turn: Option<TurnConfig>,
     max_rooms: usize,
     room_hold: Duration,
@@ -202,6 +206,8 @@ struct Room {
     opened: Instant,
     /// Viewers that joined through it.
     joined: u64,
+    /// When the sharing session it belongs to started, for the session length.
+    session: Instant,
 }
 
 enum RoomState {
@@ -278,6 +284,9 @@ enum Role {
     Host {
         rooms: HashSet<String>,
         viewers: HashSet<ConnectionId>,
+        /// When its sharing session started: when it opened its first room, or when the session
+        /// of the room it took over started.
+        session: Instant,
     },
     Viewer {
         /// Empty once the room it joined through moved to another connection.
@@ -557,6 +566,7 @@ impl Service {
             next_peer: 1,
             turn_issued: 0,
             last_stats: (0, 0, 0, 0),
+            metrics: Metrics::default(),
             turn: config.turn.clone(),
             max_rooms: config.max_rooms,
             room_hold: config.room_hold,
@@ -633,6 +643,11 @@ impl Service {
         };
         if let Err(code) = result {
             if let (Some(burst), Some(reason)) = (refused, refusal(code)) {
+                let kind = match burst(reason) {
+                    Burst::RoomRefused(_) => RefusedKind::Room,
+                    _ => RefusedKind::Peer,
+                };
+                inner.metrics.refused(kind, reason);
                 inner.throttle.record(burst(reason), now);
             }
             let room = named.filter(|_| code == ErrorCode::RoomTaken);
@@ -675,7 +690,8 @@ impl Service {
         let Some(connection) = inner.connections.remove(id) else { return };
         let now = Instant::now();
         match connection.role {
-            Role::Host { rooms, viewers } => {
+            Role::Host { rooms, viewers, session } => {
+                inner.metrics.session_ended(now.duration_since(session));
                 let hold = inner.room_hold;
                 for id in rooms {
                     let kept = inner.kept_rooms(connection.network);
@@ -731,6 +747,26 @@ impl Service {
     /// Number of open connections, for tests and health reporting.
     pub fn connection_count(&self) -> usize {
         self.inner.lock().unwrap().connection_total
+    }
+
+    /// The usage metrics, in the Prometheus text exposition format (`sharing-service-metrics`).
+    pub fn metrics(&self) -> String {
+        let inner = self.inner.lock().unwrap();
+        let (mut hosts, mut viewers) = (0, 0);
+        for connection in inner.connections.values() {
+            match &connection.role {
+                Role::Host { rooms, .. } if !rooms.is_empty() => hosts += 1,
+                Role::Viewer { .. } => viewers += 1,
+                _ => {}
+            }
+        }
+        let gauges = Gauges {
+            rooms: inner.rooms.len(),
+            hosts,
+            viewers,
+            connections: inner.connection_total,
+        };
+        metrics::render(&inner.metrics, gauges)
     }
 }
 
@@ -864,6 +900,7 @@ impl Inner {
         };
         if let Some((limit, count)) = limit {
             self.limit_reached(limit, count);
+            self.metrics.refused(RefusedKind::Peer, Refusal::Busy);
             self.throttle.record(Burst::PeerRefused(Refusal::Busy), Instant::now());
             return false;
         }
@@ -905,6 +942,7 @@ impl Inner {
         if connection.turn.is_none() {
             connection.turn = Some(turn.credentials(SystemTime::now()));
             self.turn_issued += 1;
+            self.metrics.turn_issued();
         }
         let credentials = connection.turn.clone().expect("set above");
         self.send(id, credentials);
@@ -972,17 +1010,29 @@ impl Inner {
             self.limit_reached(Limit::Rooms, self.rooms.len());
             return Err(ErrorCode::ServerBusy);
         }
+        // A connection that takes over a room carries on that room's session; one that opens its
+        // first room fresh starts a session.
+        let taken_session =
+            taking.then(|| self.rooms.get(&room).map(|open| open.session)).flatten();
         let connection = self.connections.get_mut(from).ok_or(ErrorCode::UnknownConnection)?;
         let turn_wanted = connection.turn_wanted;
-        match &mut connection.role {
+        let mut started = false;
+        let session = match &mut connection.role {
             Role::New => {
-                connection.role =
-                    Role::Host { rooms: HashSet::from([room.clone()]), viewers: HashSet::new() }
+                started = taken_session.is_none();
+                let session = taken_session.unwrap_or(now);
+                let rooms = HashSet::from([room.clone()]);
+                connection.role = Role::Host { rooms, viewers: HashSet::new(), session };
+                session
             }
-            Role::Host { rooms, .. } => {
+            Role::Host { rooms, session, .. } => {
                 rooms.insert(room.clone());
+                *session
             }
             Role::Viewer { .. } => unreachable!("refused above"),
+        };
+        if started {
+            self.metrics.session_started();
         }
         let mut waiting = Vec::new();
         if taking {
@@ -1004,9 +1054,10 @@ impl Inner {
             let number = self.next_room;
             self.next_room += 1;
             let state = RoomState::Held(from.to_owned());
-            let open = Room { network, state, claim, number, opened: now, joined: 0 };
+            let open = Room { network, state, claim, number, opened: now, joined: 0, session };
             self.rooms_opened.record(network, now);
             self.rooms.insert(room.clone(), open);
+            self.metrics.room_opened();
             log::room_opened(number, self.rooms.len());
         }
         self.send(from, ServerMessage::RoomOpened { room: room.clone() });
@@ -1031,7 +1082,7 @@ impl Inner {
     /// Takes `room` out of the connection `old`, as another connection presented its claim. The
     /// viewers that joined through it are told their host left, as when a host disconnects.
     fn move_away_from(&mut self, old: &str, room: &str) {
-        let Some(Connection { role: Role::Host { rooms, viewers }, .. }) =
+        let Some(Connection { role: Role::Host { rooms, viewers, .. }, .. }) =
             self.connections.get_mut(old)
         else {
             return;
@@ -1211,6 +1262,7 @@ impl Inner {
             open.joined += 1;
             log::peer_joined(open.number, number, viewers_on_host);
         }
+        self.metrics.viewer_joined();
         self.send(from, ServerMessage::Joined { connection: from.to_owned() });
         self.send(
             host,
