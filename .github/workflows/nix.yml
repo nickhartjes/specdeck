@@ -47,7 +47,7 @@ jobs:
       SAVE_DEPS: ${{ github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
       - name: Find the dependencies' store path
         id: deps
         run: |

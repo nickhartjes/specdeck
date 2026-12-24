@@ -47,7 +47,7 @@ services:
     depends_on: [server]
 
   coturn:
-    image: coturn/coturn:4.18
+    image: coturn/coturn:4.19
     restart: unless-stopped
     # TURN hands out the server's own address and relay ports, so it uses the host's network
     # rather than a published port per relay port.
