@@ -7,7 +7,7 @@
 
 # The web viewer's WebAssembly package (crates/web/pkg), with the wasm-bindgen CLI at the exact
 # version crates/web pins, as `just web-wasm` does.
-FROM rust:1.99-slim-trixie AS wasm
+FROM rust:1.100-slim-trixie AS wasm
 RUN rustup target add wasm32-unknown-unknown \
  && cargo install wasm-bindgen-cli --version 0.2.130 --locked
 WORKDIR /src
@@ -18,7 +18,7 @@ RUN cargo build --release --locked -p specdeck-web --target wasm32-unknown-unkno
 # The web viewer's page (app/ui/dist-web).
 FROM node:26-trixie-slim AS ui
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
-    npm install --global pnpm@12.16.1
+    npm install --global pnpm@12.30.1
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY app/ui/package.json app/ui/
@@ -31,7 +31,7 @@ COPY --from=wasm /src/crates/web/pkg crates/web/pkg
 RUN pnpm --dir app/ui build:web
 
 # The service, with the page embedded.
-FROM rust:1.99-slim-trixie AS build
+FROM rust:1.100-slim-trixie AS build
 WORKDIR /src
 COPY . .
 COPY --from=ui /src/app/ui/dist-web app/ui/dist-web

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "hyperframes": "0.9.16",
-    "playwright": "^1.64.0"
+    "hyperframes": "0.10.63",
+    "playwright": "^1.66.1"
   }
 }

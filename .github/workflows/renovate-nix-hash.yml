@@ -35,7 +35,7 @@ jobs:
         with:
           # Also the credential git push uses below; the commit's author stays the bot.
           token: ${{ secrets.RENOVATE_NIX_HASH_TOKEN || github.token }}
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
       - name: Update the hash if it changed
         id: update
         run: |
