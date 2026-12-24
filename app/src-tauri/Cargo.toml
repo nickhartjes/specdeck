@@ -44,9 +44,10 @@ tracing = "0.1"
 # Shared files' bytes to and from the window, and the screenshots of Claude's browser.
 base64 = "0.23"
 
-# The window material behind the page (`apply_material`): vibrancy on macOS, Mica on Windows.
+# The window material behind the page (`apply_material`): vibrancy on macOS, Mica on Windows. The
+# version Tauri already uses, so it is built once.
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
-window-vibrancy = "0.9"
+window-vibrancy = "0.8"
 
 [target.'cfg(unix)'.dependencies]
 # Starts session processes detached from the app.
