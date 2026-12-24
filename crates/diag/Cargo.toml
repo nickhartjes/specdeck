@@ -22,7 +22,7 @@ libc = "0.2"
 
 # The OS's version, and the record of a crash Windows ends the app for (`windows_crash.rs`).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Wdk_System_SystemServices",
   "Win32_Foundation",
   "Win32_Security",

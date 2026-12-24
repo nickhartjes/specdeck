@@ -15,7 +15,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: coturn
-          image: coturn/coturn:4.7
+          image: coturn/coturn:4.19
           args:
             - --log-file=stdout
             - --listening-port=3478
@@ -30,11 +30,9 @@ spec:
             - --fingerprint
             # The root filesystem is read-only; the pid file goes to the writable state volume.
             - --pidfile=/var/lib/coturn/turnserver.pid
-            - --no-cli
             # The app reaches TURN over UDP only (libjuice has no TURN over TCP or TLS).
             - --no-tcp
             - --no-tls
-            - --no-dtls
             - --no-tcp-relay
             - --no-multicast-peers
             # Quotas, so one credential or one session cannot take the whole relay. Each viewer

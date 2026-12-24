@@ -227,8 +227,7 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>, entries: &[Entry]) -> tauri::Resu
             .unwrap_or(Image::from_bytes(include_bytes!("../icons/32x32.png"))?)
     };
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(icon)
-        .icon_as_template(true)
+        .icon_templated(icon)
         .tooltip(tooltip(entries))
         .menu(&menu)
         .show_menu_on_left_click(true)
