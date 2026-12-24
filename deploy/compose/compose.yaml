@@ -26,6 +26,10 @@ services:
       # SPECDECK_ROOM_HOLD_SECONDS: "300"
       # Plain text, for `docker compose logs`. See the configuration reference for the events.
       SPECDECK_LOG_LEVEL: info
+      # Prometheus metrics at /metrics on their own port; off when unset. Caddy only proxies 8080,
+      # so 9464 stays on the Compose network unless you publish it. Never publish it on all
+      # addresses: anyone who reads it sees how much the service is used.
+      # SPECDECK_METRICS_LISTEN: 0.0.0.0:9464
     # On stop the service closes its connections and exits within 5 seconds.
     stop_grace_period: 10s
     read_only: true

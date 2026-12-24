@@ -111,3 +111,9 @@ async fn without_the_web_viewer_the_service_serves_no_page() {
     assert_eq!(health.status(), StatusCode::OK);
     assert_eq!(get(Some(page()), "/health").await.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn the_web_viewer_does_not_serve_metrics() {
+    let response = get(Some(page()), "/metrics").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}

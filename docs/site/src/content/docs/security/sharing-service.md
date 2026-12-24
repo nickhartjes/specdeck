@@ -62,6 +62,8 @@ Its log records what it does, one line per event: when rooms open and close and 
 
 The log never holds room ids, invite codes, the host's random value or its hash, connection ids, the messages that set up a connection, relay credentials or IP addresses, at any level, and there is no setting to add them. How long the built-in service keeps its log is not stated yet. See [Logs](/specdeck/self-host/configuration/#logs) for every event.
 
+The server can also count what it does as metrics: how many sessions started and how long they lasted, how many viewers joined, how many people share and watch right now, relay credentials handed out, and refusals by reason. They are counts only and never hold what the log never holds, so they show how much the service is used, not by whom. They are served on a separate port that is off unless whoever runs the service turns it on. When the built-in service has them on, they go to a separate monitoring system, reachable only from its maintainer's private network, that keeps them for 30 days. See [Metrics](/specdeck/self-host/configuration/#metrics).
+
 **The relay** forwards the encrypted traffic of relayed connections and cannot read it. It sees the IP addresses of both ends and how much traffic passes. It writes a log line for each connection it relays, with the addresses of both ends. How long the built-in service keeps those logs is not stated yet.
 
 **On the built-in service**, the server and the web viewer are reached through a Cloudflare Tunnel, so Cloudflare sees what the server sees, and delivers the web viewer's code. See [Who runs the built-in sharing service](/specdeck/security/overview/#who-runs-the-built-in-sharing-service).

@@ -120,6 +120,8 @@ Restarting the server does not end sessions that are already connected; new view
 
 ## Notes
 
+- [Metrics](/specdeck/self-host/configuration/#metrics) are off. To turn them on, uncomment `SPECDECK_METRICS_LISTEN` in `compose.yaml`. Caddy only proxies port 8080, so port 9464 stays on the Compose network: add a Prometheus or Alloy service to the same file, or publish it on an address only your monitoring can reach, such as `127.0.0.1:9464:9464` or a VPN address, never on all addresses.
+
 - coturn uses the host's network (`network_mode: host`), so it advertises the server's real address and needs no published port per relay port. It refuses to relay to private, loopback and other special-purpose ranges, over IPv4 and IPv6, so the relay cannot be used to reach the server's own services or its local network.
 - The server needs its public address on its own interface. Behind 1:1 NAT, coturn needs extra settings (`--external-ip=<public>/<private>` and allowing its own private address as a peer) that this setup does not include.
 - Each relayed viewer uses about two relay ports; 100 ports cover about 50 relayed viewers at once. Most connections are direct and use none. If you widen the relay range, raise `TURN_TOTAL_QUOTA` with it.

@@ -22,6 +22,7 @@ description: The SpecDeck server's settings and the coturn options it relies on.
 | `SPECDECK_ROOM_HOLD_SECONDS` | `300` (5 minutes) | How long a room is kept for its host after the host's connection ended. `0` keeps no rooms. See [Rooms kept for a host](#rooms-kept-for-a-host) |
 | `SPECDECK_LOG_LEVEL` | `info` | `error`, `warn`, `info` or `debug`. When it is unset, a `RUST_LOG` that is a plain level, such as `debug`, is used instead. See [Logs](#logs) |
 | `SPECDECK_LOG_FORMAT` | `plain` | `plain` for text lines, `json` for one JSON object per line. See [Logs](#logs) |
+| `SPECDECK_METRICS_LISTEN` | none | Address and port for Prometheus metrics at `/metrics`, for example `0.0.0.0:9464`. Without it, the service serves no metrics. Keep it off the public network. See [Metrics](#metrics) |
 
 It serves two paths:
 
@@ -123,6 +124,28 @@ The provided Compose file logs plain text and the Kubernetes manifest JSON, both
 **Levels.** `info` logs everything above. `warn` logs only limits, a missing relay and setting problems, so it no longer says when sessions happen. `debug` adds idle connections and logs every refusal and error on its own line.
 
 The service keeps no log files: how long the log is kept is up to Docker, your cluster or your log collector.
+
+## Metrics
+
+With `SPECDECK_METRICS_LISTEN` set, the service serves usage metrics in the Prometheus text format at `/metrics` on that address, for Prometheus, Grafana Alloy or any collector that scrapes it. It is a separate port: the main address (`SPECDECK_LISTEN`) never serves `/metrics`, so a reverse proxy, ingress or tunnel in front of it does not expose them. Do not publish the metrics port to the internet; anyone who can read it sees how much your service is used. If the address cannot be bound, the service does not start.
+
+| Metric | Type | Meaning |
+|---|---|---|
+| `specdeck_sessions_started_total` | counter | Sharing sessions started. A session is a host connection whose first room was opened fresh: replacing the invite code, or a host taking its room back after its connection dropped, is not a new one. A host away longer than the [hold time](#rooms-kept-for-a-host) counts again |
+| `specdeck_session_duration_seconds` | histogram | How long sessions lasted, one sample per session: from its first room until its host left for good. A host that reconnects and takes its room back is still the same session; it is counted when its last room is gone. Buckets: 1, 5, 15 and 30 minutes, 1, 2, 4 and 8 hours |
+| `specdeck_rooms_opened_total` | counter | Rooms opened. One session opens several as it replaces its code |
+| `specdeck_viewer_joins_total` | counter | Viewer joins, reconnects included, so it is not a count of people |
+| `specdeck_turn_credentials_total` | counter | TURN credentials handed out |
+| `specdeck_refused_total` | counter | Refusals, by `kind` (`peer` for joins and connections, `room`) and `reason`, the same reasons as `peer.refused` and `room.refused` in the [log](#events) |
+| `specdeck_rooms` | gauge | Rooms open now, kept rooms included |
+| `specdeck_hosts` | gauge | Connections hosting a room now: people sharing |
+| `specdeck_viewers` | gauge | Viewers connected now: people watching |
+| `specdeck_connections` | gauge | Open connections |
+| `specdeck_build_info` | gauge | Always 1, with the service's `version` as a label |
+
+Counters start from 0 when the service starts; Prometheus' `increase()` and `rate()` handle the reset. For example, sessions per day is `increase(specdeck_sessions_started_total[1d])`, and the busiest moment of the day is `max_over_time(specdeck_viewers[1d])`.
+
+**What the metrics never hold** is what the log never holds: room ids, invite codes, claims or their hashes, connection ids, set-up messages, TURN credentials, error text or client addresses. Labels only take the fixed words above. Counting people would need an identifier, so the service does not: the live gauges are the closest it gets.
 
 ## coturn
 

@@ -58,6 +58,10 @@ kubectl logs deploy/specdeck-server | jq -c 'select(.event == "peer.refused")'
 
 The log says when rooms open and close, when viewers join, leave or are turned away and why, which limits were reached, and the load every 5 minutes. It never holds room ids, codes or client addresses. See [Logs](/specdeck/self-host/configuration/#logs) for every event.
 
+## Metrics
+
+The manifest leaves [metrics](/specdeck/self-host/configuration/#metrics) off. To turn them on, uncomment `SPECDECK_METRICS_LISTEN` and the `metrics` Service port in `deploy/k8s/base/server.yaml`, and point your Prometheus at `specdeck-server:9464`, for example with a `ServiceMonitor` or a scrape annotation. Do not route port 9464 through your Ingress.
+
 ## Which version runs
 
 From 1.7 on, the server states the release it runs. After a rollout, check it through your Ingress:
