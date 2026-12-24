@@ -95,7 +95,7 @@ included)"; "people watching" comes from the live gauge and its daily peak.
   | Metric | Type | Meaning |
   |---|---|---|
   | `specdeck_sessions_started_total` | counter | Sharing sessions started (host connections, as defined above) |
-  | `specdeck_session_duration_seconds` | histogram | How long ended host connections hosted |
+  | `specdeck_session_duration_seconds` | histogram | How long sessions lasted, one sample per session (when its last room is gone) |
   | `specdeck_rooms_opened_total` | counter | Rooms opened (diagnostic; includes code rotation) |
   | `specdeck_viewer_joins_total` | counter | Viewer joins, reconnects included |
   | `specdeck_rooms` | gauge | Rooms open or held now |
@@ -132,7 +132,7 @@ included)"; "people watching" comes from the live gauge and its daily peak.
 ### Host (nixos-config, `hosts/hz-cloud-01/specdeck.nix`)
 
 - Set `SPECDECK_METRICS_LISTEN=0.0.0.0:9464` in the container and publish it on loopback only
-  (`127.0.0.1:9464:9464`), like 8080. Not on `0.0.0.0`: podman's published ports are DNAT rules
+  (`127.0.0.1:19464:9464`; 9464 on the host is the forwarder's), like 8080. Not on `0.0.0.0`: podman's published ports are DNAT rules
   that bypass the NixOS INPUT firewall. Not on the tailnet IP directly: podman would then need
   tailscaled up before the container starts, so a Tailscale failure would take down the public
   service.

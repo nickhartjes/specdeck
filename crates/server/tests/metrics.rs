@@ -123,12 +123,17 @@ async fn code_rotation_is_the_same_session() {
     assert_eq!(get(&service, "specdeck_hosts"), 1.0);
 }
 
+fn short_hold() -> Config {
+    Config { room_hold: Duration::from_millis(300), ..Config::default() }
+}
+
 #[tokio::test]
 async fn reclaim_is_the_same_session() {
     let (url, service) = start().await;
     open(&url, "room-a", Some(CLAIM)).await.close().await;
-    until(&service, "specdeck_session_duration_seconds_count", 1.0).await;
-    assert_eq!(get(&service, "specdeck_hosts"), 0.0);
+    until(&service, "specdeck_hosts", 0.0).await;
+    // Kept for the host: the session has not ended.
+    assert_eq!(get(&service, "specdeck_session_duration_seconds_count"), 0.0);
     let _back = open(&url, "room-a", Some(CLAIM)).await;
     assert_eq!(get(&service, "specdeck_sessions_started_total"), 1.0);
     assert_eq!(get(&service, "specdeck_rooms_opened_total"), 1.0);
@@ -308,6 +313,51 @@ async fn metrics_hold_no_identifiers() {
     for line in text.lines().filter(|line| !line.starts_with('#')) {
         if let Some(labels) = line.split_once('{').map(|(_, rest)| rest) {
             assert!(!labels.contains(':'), "{line}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_reconnecting_host_is_one_session_length_sample() {
+    let (url, service) = start_with(short_hold()).await;
+    open(&url, "room-a", Some(CLAIM)).await.close().await;
+    until(&service, "specdeck_hosts", 0.0).await;
+    open(&url, "room-a", Some(CLAIM)).await.close().await;
+    until(&service, "specdeck_rooms", 0.0).await;
+    until(&service, "specdeck_session_duration_seconds_count", 1.0).await;
+    assert_eq!(get(&service, "specdeck_sessions_started_total"), 1.0);
+}
+
+#[tokio::test]
+async fn a_host_that_does_not_return_ends_its_session_when_the_hold_ends() {
+    let (url, service) = start_with(short_hold()).await;
+    open(&url, "room-a", Some(CLAIM)).await.close().await;
+    until(&service, "specdeck_hosts", 0.0).await;
+    assert_eq!(get(&service, "specdeck_session_duration_seconds_count"), 0.0);
+    until(&service, "specdeck_session_duration_seconds_count", 1.0).await;
+    // Measured until the host left, not until the hold ended.
+    assert!(get(&service, "specdeck_session_duration_seconds_sum") < 0.3);
+}
+
+#[tokio::test]
+async fn the_connection_a_room_was_taken_from_does_not_end_the_session() {
+    let (url, service) = start_with(short_hold()).await;
+    let old = open(&url, "room-a", Some(CLAIM)).await;
+    let new = open(&url, "room-a", Some(CLAIM)).await;
+    old.close().await;
+    until(&service, "specdeck_connections", 1.0).await;
+    assert_eq!(get(&service, "specdeck_session_duration_seconds_count"), 0.0);
+    new.close().await;
+    until(&service, "specdeck_session_duration_seconds_count", 1.0).await;
+}
+
+#[tokio::test]
+async fn every_refusal_reason_starts_at_zero() {
+    let text = Service::new(Config::default()).metrics();
+    for kind in ["peer", "room"] {
+        for reason in ["unknown_room", "rate_limited", "busy", "room_taken", "bad_message"] {
+            let series = format!("specdeck_refused_total{{kind=\"{kind}\",reason=\"{reason}\"}}");
+            assert_eq!(value(&text, &series), Some(0.0), "{series}");
         }
     }
 }

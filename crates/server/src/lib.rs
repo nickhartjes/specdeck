@@ -188,6 +188,8 @@ struct Inner {
     last_stats: (usize, usize, usize, u64),
     /// Usage counted for `/metrics`.
     metrics: Metrics,
+    /// The id the next sharing session gets.
+    next_session: u64,
     turn: Option<TurnConfig>,
     max_rooms: usize,
     room_hold: Duration,
@@ -207,8 +209,18 @@ struct Room {
     opened: Instant,
     /// Viewers that joined through it.
     joined: u64,
-    /// When the sharing session it belongs to started, for the session length.
-    session: Instant,
+    /// The sharing session it belongs to, for the session length.
+    session: Session,
+}
+
+/// A sharing session (`sharing-service-metrics`): started by a host connection that opened its
+/// first room fresh, and carried on by connections that take one of its rooms over. It ends when
+/// no room and no host connection belongs to it any more.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Session {
+    /// Given out in order, to tell sessions apart; never shown.
+    id: u64,
+    started: Instant,
 }
 
 enum RoomState {
@@ -285,9 +297,9 @@ enum Role {
     Host {
         rooms: HashSet<String>,
         viewers: HashSet<ConnectionId>,
-        /// When its sharing session started: when it opened its first room, or when the session
-        /// of the room it took over started.
-        session: Instant,
+        /// Its sharing session: started when it opened its first room, or the session of the
+        /// room it took over.
+        session: Session,
     },
     Viewer {
         /// Empty once the room it joined through moved to another connection.
@@ -581,6 +593,7 @@ impl Service {
             turn_issued: 0,
             last_stats: (0, 0, 0, 0),
             metrics: Metrics::default(),
+            next_session: 0,
             turn: config.turn.clone(),
             max_rooms: config.max_rooms,
             room_hold: config.room_hold,
@@ -705,7 +718,6 @@ impl Service {
         let now = Instant::now();
         match connection.role {
             Role::Host { rooms, viewers, session } => {
-                inner.metrics.session_ended(now.duration_since(session));
                 let hold = inner.room_hold;
                 for id in rooms {
                     let kept = inner.kept_rooms(connection.network);
@@ -730,6 +742,8 @@ impl Service {
                 for viewer in viewers {
                     inner.send(&viewer, ServerMessage::PeerLeft { connection: viewer.clone() });
                 }
+                // A session whose rooms are kept for its host, or were taken over, goes on.
+                inner.end_session_if_over(session, now);
             }
             Role::Viewer { host, number, joined, .. } => {
                 log::peer_left(number, now.duration_since(joined));
@@ -1028,13 +1042,14 @@ impl Inner {
         // first room fresh starts a session.
         let taken_session =
             taking.then(|| self.rooms.get(&room).map(|open| open.session)).flatten();
+        let fresh_session = Session { id: self.next_session, started: now };
         let connection = self.connections.get_mut(from).ok_or(ErrorCode::UnknownConnection)?;
         let turn_wanted = connection.turn_wanted;
         let mut started = false;
         let session = match &mut connection.role {
             Role::New => {
                 started = taken_session.is_none();
-                let session = taken_session.unwrap_or(now);
+                let session = taken_session.unwrap_or(fresh_session);
                 let rooms = HashSet::from([room.clone()]);
                 connection.role = Role::Host { rooms, viewers: HashSet::new(), session };
                 session
@@ -1046,6 +1061,7 @@ impl Inner {
             Role::Viewer { .. } => unreachable!("refused above"),
         };
         if started {
+            self.next_session += 1;
             self.metrics.session_started();
         }
         let mut waiting = Vec::new();
@@ -1181,6 +1197,10 @@ impl Inner {
     fn end_hold(&mut self, room: &str, now: Instant, why: Closed) {
         let Some(open) = self.rooms.remove(room) else { return };
         open.closed(now, why);
+        if let RoomState::Away { since, .. } = open.state {
+            // The session ended when its host left, not when the hold ran out.
+            self.end_session_if_over(open.session, since);
+        }
         if let RoomState::Away { waiting, .. } = open.state {
             for viewer in waiting {
                 if let Some(connection) = self.connections.get_mut(&viewer) {
@@ -1190,6 +1210,18 @@ impl Inner {
                     self.send(&viewer, missing);
                 }
             }
+        }
+    }
+
+    /// Counts `session`'s length, ended at `ended`, once no room and no host connection belongs to
+    /// it any more.
+    fn end_session_if_over(&mut self, session: Session, ended: Instant) {
+        let rooms = self.rooms.values().any(|open| open.session.id == session.id);
+        let hosts = self.connections.values().any(|connection| {
+            matches!(&connection.role, Role::Host { session: s, .. } if s.id == session.id)
+        });
+        if !rooms && !hosts {
+            self.metrics.session_ended(ended.saturating_duration_since(session.started));
         }
     }
 

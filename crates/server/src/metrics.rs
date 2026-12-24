@@ -103,7 +103,12 @@ pub(crate) fn render(metrics: &Metrics, gauges: Gauges) -> String {
     );
 
     let name = "specdeck_session_duration_seconds";
-    header(&mut out, name, "histogram", "How long ended host connections hosted, in seconds.");
+    header(
+        &mut out,
+        name,
+        "histogram",
+        "How long sharing sessions lasted, in seconds; one sample per session.",
+    );
     let mut cumulative = 0;
     for (le, count) in SESSION_BUCKETS.iter().zip(metrics.session_buckets) {
         cumulative += count;
@@ -137,14 +142,13 @@ pub(crate) fn render(metrics: &Metrics, gauges: Gauges) -> String {
 
     let name = "specdeck_refused_total";
     header(&mut out, name, "counter", "Joins, connections and rooms refused, by reason.");
-    let mut refused: Vec<_> = metrics
-        .refused
-        .iter()
-        .map(|((kind, reason), count)| (kind.label(), reason.to_string(), *count))
-        .collect();
-    refused.sort();
-    for (kind, reason, count) in refused {
-        let _ = writeln!(out, "{name}{{kind=\"{kind}\",reason=\"{reason}\"}} {count}");
+    // Every pair from the start, at 0: Prometheus' increase() misses a series' first sample.
+    for kind in [RefusedKind::Peer, RefusedKind::Room] {
+        for reason in Refusal::ALL {
+            let count = metrics.refused.get(&(kind, reason)).copied().unwrap_or(0);
+            let kind = kind.label();
+            let _ = writeln!(out, "{name}{{kind=\"{kind}\",reason=\"{reason}\"}} {count}");
+        }
     }
 
     single(

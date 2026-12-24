@@ -33,7 +33,7 @@ A session SHALL start when a connection opens its first room fresh. Opening furt
 
 #### Scenario: A host takes its room back
 - **WHEN** a host that opened a room with a claim disconnects and a new connection opens the room with the same claim
-- **THEN** sessions started stays 1 and session length has one sample
+- **THEN** sessions started stays 1, and once the new connection ends and the room's hold is over, session length has exactly one sample
 
 ### Requirement: Nothing to join with, no addresses
 The metrics SHALL NOT contain room ids, invite codes, claims or their hashes, connection ids, set-up messages, TURN credentials, error text or client IP addresses. Label values SHALL be fixed words.

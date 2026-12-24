@@ -39,6 +39,16 @@ pub(crate) enum Refusal {
     BadMessage,
 }
 
+impl Refusal {
+    pub(crate) const ALL: [Refusal; 5] = [
+        Refusal::UnknownRoom,
+        Refusal::RateLimited,
+        Refusal::Busy,
+        Refusal::RoomTaken,
+        Refusal::BadMessage,
+    ];
+}
+
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {

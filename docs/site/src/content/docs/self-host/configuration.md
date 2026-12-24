@@ -132,7 +132,7 @@ With `SPECDECK_METRICS_LISTEN` set, the service serves usage metrics in the Prom
 | Metric | Type | Meaning |
 |---|---|---|
 | `specdeck_sessions_started_total` | counter | Sharing sessions started. A session is a host connection whose first room was opened fresh: replacing the invite code, or a host taking its room back after its connection dropped, is not a new one. A host away longer than the [hold time](#rooms-kept-for-a-host) counts again |
-| `specdeck_session_duration_seconds` | histogram | How long each host connection hosted, from the start of its session to its end. Buckets: 1, 5, 15 and 30 minutes, 1, 2, 4 and 8 hours |
+| `specdeck_session_duration_seconds` | histogram | How long sessions lasted, one sample per session: from its first room until its host left for good. A host that reconnects and takes its room back is still the same session; it is counted when its last room is gone. Buckets: 1, 5, 15 and 30 minutes, 1, 2, 4 and 8 hours |
 | `specdeck_rooms_opened_total` | counter | Rooms opened. One session opens several as it replaces its code |
 | `specdeck_viewer_joins_total` | counter | Viewer joins, reconnects included, so it is not a count of people |
 | `specdeck_turn_credentials_total` | counter | TURN credentials handed out |

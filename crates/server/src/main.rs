@@ -70,8 +70,10 @@ async fn main() -> std::io::Result<()> {
     let listener = TcpListener::bind(&address).await?;
     // Bound before the service starts: an address that cannot be bound stops it here, rather
     // than leaving it running without its metrics.
-    let metrics = match var("SPECDECK_METRICS_LISTEN") {
-        Some(address) => Some(TcpListener::bind(address.trim()).await?),
+    let metrics = match metrics_address(var("SPECDECK_METRICS_LISTEN").as_deref()) {
+        Some(address) => Some(TcpListener::bind(address).await.map_err(|error| {
+            std::io::Error::new(error.kind(), format!("SPECDECK_METRICS_LISTEN={address}: {error}"))
+        })?),
         None => None,
     };
     log::started(config.turn.is_some(), config.web.is_some());
@@ -110,6 +112,11 @@ async fn stop_requested() {
     {
         let _ = tokio::signal::ctrl_c().await;
     }
+}
+
+/// The metrics listener's address; none, so no metrics, when it is unset or empty.
+fn metrics_address(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|address| !address.is_empty())
 }
 
 /// A number from the environment, or `default` when it is not set or not a number.
@@ -157,6 +164,16 @@ fn turn_config() -> Option<TurnConfig> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metrics_address_from_the_environment() {
+        assert_eq!(metrics_address(Some("127.0.0.1:9464")), Some("127.0.0.1:9464"));
+        assert_eq!(metrics_address(Some(" 0.0.0.0:9464 ")), Some("0.0.0.0:9464"));
+        // Empty, as `${VAR:-}` gives it, is off.
+        assert_eq!(metrics_address(Some("")), None);
+        assert_eq!(metrics_address(Some("  ")), None);
+        assert_eq!(metrics_address(None), None);
+    }
 
     #[test]
     fn numbers_from_the_environment() {
