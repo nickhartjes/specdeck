@@ -46,6 +46,8 @@ The server reads its settings from the environment (see [`crates/server/src/main
 
 The server logs JSON lines at `info` (`SPECDECK_LOG_FORMAT=json`, `SPECDECK_LOG_LEVEL=info`), so a log collector can read their fields; `kubectl logs deploy/specdeck-server` shows them. Set `SPECDECK_LOG_FORMAT` to `plain` for text lines, or the level to `warn` for limits and errors only. The log never holds room ids, codes or client addresses; see [Logs](https://nickhartjes.github.io/specdeck/self-host/configuration/#logs).
 
+Metrics are off. To turn them on, uncomment `SPECDECK_METRICS_LISTEN` and the `metrics` Service port in [`base/server.yaml`](base/server.yaml) and scrape `specdeck-server:9464` from inside the cluster; never route that port through the ingress. See [Metrics](https://nickhartjes.github.io/specdeck/self-host/configuration/#metrics).
+
 ## Ports
 
 | Service | Port | Exposure |

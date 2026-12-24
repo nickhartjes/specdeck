@@ -23,6 +23,8 @@ spec:
           image: ghcr.io/nickhartjes/specdeck-server
           ports:
             - { containerPort: 8080, name: http }
+            # Prometheus metrics, when SPECDECK_METRICS_LISTEN below is set.
+            - { containerPort: 9464, name: metrics }
           env:
             - { name: SPECDECK_LISTEN, value: "0.0.0.0:8080" }
             # One proxy (the ingress) sits in front of the service; it adds the client's address
@@ -40,6 +42,9 @@ spec:
             # JSON lines, for the cluster's log collector.
             - { name: SPECDECK_LOG_LEVEL, value: info }
             - { name: SPECDECK_LOG_FORMAT, value: json }
+            # Prometheus metrics at /metrics on their own port; off when unset. Scrape it from
+            # inside the cluster and never route it through the ingress.
+            # - { name: SPECDECK_METRICS_LISTEN, value: "0.0.0.0:9464" }
           readinessProbe:
             httpGet: { path: /health, port: http }
           livenessProbe:
@@ -62,5 +67,7 @@ spec:
   selector: { app: specdeck-server }
   ports:
     - { port: 8080, targetPort: http, name: http }
+    # For Prometheus inside the cluster, with SPECDECK_METRICS_LISTEN set.
+    # - { port: 9464, targetPort: metrics, name: metrics }
 # Expose /signal (WebSocket) and /health through the cluster's ingress with TLS. The app connects
 # to wss://<host>/signal.
