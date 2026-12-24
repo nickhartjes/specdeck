@@ -58,7 +58,10 @@ pub fn web_viewer_url(service: &str) -> String {
 /// the window's content security policy stays as it is; any failure counts as no.
 pub async fn web_viewer(service: &str) -> bool {
     // reqwest's rustls comes without a crypto provider; ring is the one the app builds with, and
-    // the updater installs it the same way. Installing twice is harmless.
+    // the updater installs it the same way. Installing twice is harmless. rustls 0.23.48 deprecates
+    // ring's provider because it has no post-quantum key exchange; moving to aws-lc-rs, which needs
+    // cmake and nasm on Windows, is a decision of its own.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let check = async {
         let response = reqwest::get(web_viewer_url(service)).await.ok()?;

@@ -18,7 +18,6 @@ specdeck-core.workspace = true
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-notification = "2"
-window-vibrancy = "0.8"
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-window-state = "2"
@@ -45,6 +44,10 @@ tracing = "0.1"
 # Shared files' bytes to and from the window, and the screenshots of Claude's browser.
 base64 = "0.23"
 
+# The window material behind the page (`apply_material`): vibrancy on macOS, Mica on Windows.
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+window-vibrancy = "0.9"
+
 [target.'cfg(unix)'.dependencies]
 # Starts session processes detached from the app.
 libc = "0.2"
@@ -67,4 +70,4 @@ specdeck-server = { path = "../../crates/server" }
 
 # The native crash tests keep Windows' crash dialog from waiting on CI (`tests/native_crash.rs`).
 [target.'cfg(windows)'.dev-dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Diagnostics_Debug"] }
+windows-sys = { version = "0.101", features = ["Win32_System_Diagnostics_Debug"] }
