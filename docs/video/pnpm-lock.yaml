@@ -12,8 +12,8 @@ importers:
   .:
     devDependencies:
       hyperframes:
-        specifier: 0.10.63
-        version: 0.10.63
+        specifier: 0.10.76
+        version: 0.10.76
       playwright:
         specifier: ^1.66.1
         version: 1.66.1
@@ -496,8 +496,8 @@ packages:
     resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
     engines: {node: '>=16.9.0'}
 
-  hyperframes@0.10.63:
-    resolution: {integrity: sha512-V5Ls7E2qiGwJZKazgvLLKDje9QdUy1hLba8W/Wf+Tg5glceujcpPWHzIfQNZtiwIJw5SwgJKDOmdq61Yw9TYvQ==}
+  hyperframes@0.10.76:
+    resolution: {integrity: sha512-c3SwKXK/1vtLLTg2m0BLA5l9dQTpDo6xSo1pvsY7wu8bpRw60tktUXjNi5dm8+EwvtbdW8zNcYC6AknG5R0ccg==}
     engines: {node: '>=22.19.0'}
     hasBin: true
 
@@ -999,7 +999,7 @@ snapshots:
 
   hono@4.13.28: {}
 
-  hyperframes@0.10.63:
+  hyperframes@0.10.76:
     dependencies:
       '@hono/node-server': 2.1.13(hono@4.13.28)
       '@puppeteer/browsers': 3.3.3(yauzl@3.4.0)
