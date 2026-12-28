@@ -110,7 +110,7 @@ let
     # Fewer parallel requests: the release-age check fetches metadata for every package, which
     # breaks on virtualised networks (Colima, some CI) at pnpm's default concurrency.
     pnpmInstallFlags = [ "--network-concurrency=4" ];
-    hash = "sha256-++zpTgipV/QB5lhac2Skviu0+wlpkHLCMPLm1SnAzYE=";
+    hash = "sha256-IqgcUGcZA1vA7chaqBuRcTK+2XaadbBlPlxvIBo1vmI=";
   };
 in
 craneLib.buildPackage (
